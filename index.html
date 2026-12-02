@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>格闘ゲーム</title>
+<style>
+body{
+    margin:0;
+    background:#222;
+}
+canvas{
+    display:block;
+    margin:auto;
+    background:#87CEEB;
+}
+</style>
+</head>
+<body>
+
+<canvas id="game" width="800" height="450"></canvas>
+
+<script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const coolDown = 45;
+    let winner = null;
+
+    function isHit(a, b) {
+        console.log(a);
+        console.log(b);
+        const ret = (
+            a.x < b.x + b.width &&
+            a.x + a.width > b.x &&
+            a.y < b.y + b.height &&
+            a.y + a.height > b.y
+        );
+        console.log(ret);
+        return ret;
+    }
+
+    function createPlayer(x, y, color, attackColor, controls, hp=100, speed = 1) {
+        return {
+            x,
+            y,
+            vx:0,
+            vy:0,
+            width:50,
+            height:100,
+            color,
+            attackColor,
+            speed,
+            attack: false,
+            attackTimer: - coolDown,
+            hp,
+            controls
+        }
+    }
+
+    const players = [
+        createPlayer(
+            100,
+            300,
+            "red",
+            "pink",
+            {
+                left:"ArrowLeft",
+                right:"ArrowRight",
+                jump:"ArrowUp",
+                attack:" "
+            }
+        ),
+        createPlayer(
+            650,
+            300,
+            "blue",
+            "lightblue",
+            {
+                left:"a",
+                right:"d",
+                jump:"w",
+                attack:"e"
+            }
+        )
+    ];
+
+    const keys = {};
+
+    document.addEventListener("keydown", e=>{
+        keys[e.key] = true;
+        console.log(`keydown ${e.key}`);
+    });
+
+    document.addEventListener("keyup", e=>{
+        keys[e.key] = false;
+        console.log(`keyup ${e.key}`);
+    });
+
+    const ground = 400;
+
+    function getAttackBox(player) {
+        return {
+            x: player.x + player.width / 2 - 15,
+            y: player.y + 20,
+            width: 30,
+            height: 40
+        };
+    }
+    function checkDamage() {
+
+        for (const attacker of players) {
+
+            if (!attacker.attack) continue;
+
+            const attackBox = getAttackBox(attacker);
+            for (const target of players) {
+
+                if (attacker === target) continue;
+
+                if (isHit(attackBox, target)) {
+                    target.hp = Math.max(0, target.hp - 10);
+                    const dx = target.x - attacker.x;
+                    target.vx += Math.sign(dx) * 8;
+                    target.vy = -8;
+                    console.log(`${target.color} hp: ${target.hp}`); 
+                }
+            }
+        }
+    }
+
+    function updatePlayer(player) {
+
+        if(keys[player.controls.left]){
+            player.vx -= player.speed;
+        }
+
+        if(keys[player.controls.right]){
+            player.vx += player.speed;
+        }
+
+        player.x += player.vx;
+        player.vx *= 0.8;
+
+        // ジャンプ
+        if(keys[player.controls.jump] && player.y + player.height >= ground){
+            player.vy = -15;
+        }
+
+        // 重力
+        player.vy += 0.8;
+        player.y += player.vy;
+
+        // 地面との衝突
+        if(player.y + player.height > ground){
+            player.y = ground - player.height;
+            player.vy = 0;
+        }
+
+        // 画面外へ出ないようにする
+        if(player.x < 0) player.x = 0;
+        if(player.x + player.width > canvas.width){
+            player.x = canvas.width - player.width;
+        }
+
+        if(keys[player.controls.attack] && player.attackTimer <= - coolDown){
+            player.attack = true;
+            player.attackTimer = 15; // 約15フレーム攻撃
+        }
+
+        if(player.attackTimer > - coolDown){
+            player.attackTimer--;
+            if(player.attackTimer <= 0){
+                player.attack = false;
+            }
+        }
+    }
+
+    const hpBarWidth = 100;
+
+    function drawPlayer(player) {
+        ctx.fillStyle = player.attack
+            ? player.attackColor
+            : player.color;
+        ctx.fillRect(player.x, player.y, player.width, player.height);
+        /*
+        if (player.attack) {
+            const box = getAttackBox(player);
+
+            ctx.strokeStyle = "yellow"; // 枠線の色
+            ctx.lineWidth = 2;          // 線の太さ
+            ctx.strokeRect(box.x, box.y, box.width, box.height);
+        }*/
+       drawHpBar(player, player.x + player.width / 2 - hpBarWidth/2, player.y - 30, player.color);
+    }
+
+    function drawHpBar(player, x, y, color) {
+        // 枠
+        ctx.strokeStyle = "black";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x, y, hpBarWidth, 20);
+
+        // 背景
+        ctx.fillStyle = "#555";
+        ctx.fillRect(x, y, hpBarWidth, 20);
+
+        // HP
+        ctx.fillStyle = color;
+        ctx.fillRect(x, y, player.hp * hpBarWidth / 100, 20);
+    }
+
+    function checkWinner() {
+
+        if (winner) return;
+
+        for (const player of players) {
+
+            if (player.hp <= 0) {
+
+                winner = players.find(p => p !== player);
+
+            }
+
+        }
+    }
+
+    function update() {
+        if (winner) return;
+
+        for (const player of players) {
+            updatePlayer(player);
+        }
+        checkDamage();
+        checkWinner();
+    }
+
+    function draw() {
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+
+        // 地面
+        ctx.fillStyle = "green";
+        ctx.fillRect(0,400,800,50);
+
+        for (const player of players) {
+            drawPlayer(player);
+        }
+
+        if (winner) {
+
+            ctx.fillStyle = "black";
+            ctx.font = "48px sans-serif";
+            ctx.textAlign = "center";
+
+            ctx.fillText(
+                `${winner.color} WIN!`,
+                canvas.width / 2,
+                150
+            );
+
+        }
+    }
+
+    function loop(){
+
+        update();
+        draw();
+
+        requestAnimationFrame(loop);
+    }
+    for (const player of players) {
+        console.log(`${player.color, player.attackColor}`);
+    }
+    loop();
+</script>
+
+</body>
+</html>
